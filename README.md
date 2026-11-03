@@ -38,6 +38,15 @@ older V1 SDK installs under `~/.config/opencode/node_modules`.
   (`base`/`muted`/stateful RGBA, `background.raised`), wrapped in a
   terminal-defaults fallback so a future theme-shape change can never crash
   the TUI (fixes `theme.background.surface.offset` crash in the DCP panel).
+- **`todowrite`/`todoread` removed from `COMPRESS_DEFAULT_PROTECTED_TOOLS`**
+  (`lib/config.ts`) — these names were injected into every session's
+  system-reminder and primed agent-trained models into calling a todo tool
+  OpenCode doesn't register by default (`experimental.todo: false`), causing
+  unparsed tool calls / raw Hermes markup leaks. The internal pruning-protection
+  default (`DEFAULT_PROTECTED_TOOLS`) still lists them (never shown to models;
+  no-op if unregistered). Re-enable via `dcp.jsonc`
+  (`compress.protectedTools: ["todowrite", "todoread"]`) if the tools ever get
+  registered — the merge is additive.
 - **`npm run deploy`** installs everything as a directory plugin.
 
 ## Install (this fork)

@@ -105,7 +105,16 @@ const DEFAULT_PROTECTED_TOOLS = [
     "edit",
 ]
 
-const COMPRESS_DEFAULT_PROTECTED_TOOLS = ["task", "subagent", "skill", "todowrite", "todoread"]
+// Fork change (2026-11-03): todowrite/todoread removed from this list.
+// These names are injected verbatim into every session's system-reminder via
+// buildProtectedToolsExtension(), which primes agent-trained models into
+// calling a todo tool that OpenCode does not register by default
+// (experimental.todo=false). The calls then fail to parse or leak as raw
+// Hermes markup. Protecting never-executed tools was a no-op anyway.
+// If experimental.todo is enabled later, add them back in dcp.jsonc —
+// mergeCompress() merges compress.protectedTools additively, so the defaults
+// do not need editing:  "compress": { "protectedTools": ["todowrite", "todoread"] }
+const COMPRESS_DEFAULT_PROTECTED_TOOLS = ["task", "subagent", "skill"]
 
 export const VALID_CONFIG_KEYS = new Set([
     "$schema",
