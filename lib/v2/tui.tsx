@@ -8,7 +8,18 @@ import { panelTheme } from "./theme"
 export async function setup(ctx: Plugin.Context) {
     const client = ctx.client.rpc(rpc)
     const options = () => ({ location: ctx.location ?? ctx.data.location.default() })
-    if (!(await client.status({}, options())).enabled) return
+    // The server-side plugin may not have registered the dcp RPC yet: on a cold
+    // start (fresh background service) and during hot reload, status() races the
+    // registration and the host rejects it with "RPC is unavailable: dcp".
+    // Treat that as enabled — commands must always register; if the server is
+    // genuinely not up yet, a later open() failure surfaces via the dialog.
+    let enabled = true
+    try {
+        enabled = (await client.status({}, options())).enabled
+    } catch {
+        // rpc.unavailable during startup race
+    }
+    if (!enabled) return
     const api: ViewApi = {
         renderer: ctx.renderer,
         theme: {
