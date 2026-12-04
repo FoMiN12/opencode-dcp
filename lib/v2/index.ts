@@ -14,6 +14,7 @@ import {
     syncToolCache,
     type SessionState,
 } from "../state"
+import { loadTransplantedForkState, type ContextEntryLike } from "../state/fork"
 import { assignMessageRefs } from "../message-ids"
 import { applyPendingManualTrigger } from "../commands/manual"
 import {
@@ -133,6 +134,10 @@ export async function setup(ctx: Plugin.Context) {
             sessions.set(sessionID, state)
         }
         const messages = history(entries, session)
+        // A forked session starts without DCP state and would re-send every
+        // tool output the parent was pruning; seed from the parent's file once.
+        const parentSessionID = (session as { fork?: { sessionID?: string } | null }).fork
+            ?.sessionID
         await ensureSessionInitialized(
             client,
             state,
@@ -140,6 +145,18 @@ export async function setup(ctx: Plugin.Context) {
             logger,
             messages,
             config.manualMode.enabled,
+            parentSessionID && parentSessionID !== sessionID
+                ? () =>
+                      loadTransplantedForkState({
+                          parentSessionID,
+                          forkEntries: entries as unknown as ContextEntryLike[],
+                          getParentEntries: async () =>
+                              (await ctx.session.context({
+                                  sessionID: parentSessionID,
+                              })) as unknown as ContextEntryLike[],
+                          logger,
+                      })
+                : undefined,
         )
         await checkSession(client, state, logger, messages, config.manualMode.enabled)
         const rule = [...agent.permissions, ...(session.permissions ?? [])].findLast(

@@ -1,7 +1,12 @@
 import type { SessionState, ToolParameterEntry, WithParts } from "./types"
 import type { Logger } from "../logger"
 import { applyPendingCompressionDurations } from "../compress/timing"
-import { loadManualModeSetting, loadSessionState, saveSessionState } from "./persistence"
+import {
+    loadManualModeSetting,
+    loadSessionState,
+    saveSessionState,
+    type PersistedSessionState,
+} from "./persistence"
 import {
     isSubAgentSession,
     findLastCompactionTimestamp,
@@ -144,6 +149,9 @@ export async function ensureSessionInitialized(
     logger: Logger,
     messages: WithParts[],
     manualModeEnabled: boolean,
+    // Used when this session has no state file yet (e.g. a fork seeding itself
+    // from its parent). Only consulted once, at initialization.
+    persistedFallback?: () => Promise<PersistedSessionState | null>,
 ): Promise<void> {
     if (state.sessionId === sessionId) {
         return
@@ -164,7 +172,12 @@ export async function ensureSessionInitialized(
     state.currentTurn = countTurns(state, messages)
     state.nudges.turnNudgeAnchors = collectTurnNudgeAnchors(messages)
 
-    const persisted = await loadSessionState(sessionId, logger)
+    let persisted = await loadSessionState(sessionId, logger)
+    let seededFromFallback = false
+    if (persisted === null && persistedFallback) {
+        persisted = await persistedFallback()
+        seededFromFallback = persisted !== null
+    }
     if (persisted === null) {
         return
     }
@@ -189,7 +202,9 @@ export async function ensureSessionInitialized(
     }
 
     const applied = applyPendingCompressionDurations(state)
-    if (applied > 0) {
+    // Persist immediately after seeding so later requests (and restarts) use
+    // this session's own file and never re-transplant a drifted parent state.
+    if (applied > 0 || seededFromFallback) {
         await saveSessionState(state, logger)
     }
 }
